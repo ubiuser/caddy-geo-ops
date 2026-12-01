@@ -32,7 +32,7 @@ jobs:
           ref: ${{ github.head_ref }}
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: true
@@ -89,7 +89,7 @@ jobs:
           ref: ${{ needs.tidy.result == 'success' && github.head_ref || github.ref }}
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ matrix.go }}
           # Use the newest patch for each version axis (e.g. 1.27.2, not a cached
@@ -156,7 +156,7 @@ jobs:
         with:
           ref: ${{ needs.tidy.result == 'success' && github.head_ref || github.ref }}
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           # Newest patch of the go.mod minor, matching the other jobs.
