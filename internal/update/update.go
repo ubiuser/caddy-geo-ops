@@ -583,7 +583,6 @@ func (u *Updater) fetchDBIP(
 		req.Header.Set("If-Modified-Since", info.ModTime().UTC().Format(http.TimeFormat))
 	}
 
-	//nolint:bodyclose // related PR: https://github.com/timakin/bodyclose/pull/83
 	resp, err := u.httpClient.Do(req)
 	if err != nil {
 		return false, false, fmt.Errorf(doRequestErrFmt, err)
