@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make help)",
+      "Bash(make check)",
+      "Bash(make check-all)",
+      "Bash(make lint)",
+      "Bash(make test)",
+      "Bash(make test-all)",
+      "Bash(make cover)",
+      "Bash(make vuln)",
+      "Bash(make secrets)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go doc *)",
+      "Bash(golangci-lint run*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
+    ]
+  }
+}

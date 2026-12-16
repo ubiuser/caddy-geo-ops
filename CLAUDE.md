@@ -32,6 +32,7 @@ app/        geo_ops                 Caddy app — owns Ops; lifecycle Provision/
        ├─ internal/db               Filename ⇄ Type taxonomy across GeoIP2 / GeoLite2 / DB-IP
        ├─ internal/replacers        generic flatten of a decoded record into dotted-path placeholder keys
        ├─ internal/dirmonitor       fsnotify watcher with debounce → triggers reload
+       ├─ internal/logfields        zap field constructors — the single source of structured log keys
        └─ internal/update           periodic updater (MaxMind via geoipupdate/v7; DB-IP and IP2Location/IP2Proxy via hardcoded URLs)
 handler/    http.handlers.geo_ops   middleware that sets {geo.*} placeholders on the request
   └─ internal/clientip              client IP from Caddy core's resolved value
@@ -147,27 +148,7 @@ watcher then reloads it.
 - **Startup cleanup** removes crash-orphaned `*.tmp-*` files older than the download timeout
   (the age gate avoids deleting a concurrent in-flight temp during a reload).
 
-Per vendor:
-
-- **MaxMind (GeoIP2 / GeoLite2)** — `geoipupdate/v7` client; requires operator-supplied
-  **Account ID** + **License Key**. Conditional via MD5; client returns a decompressed mmdb.
-- **DB-IP** — hardcoded monthly URLs (DB-IP Lite is public, no auth); conditional via
-  `If-Modified-Since`, gzip-decompressed. Falls back to the previous month if the current
-  month isn't published yet (start-of-month gap); if neither exists it's a benign skip.
-- **IP2Location (LITE + IP2Proxy PX10)** — hardcoded download endpoint
-  (`https://www.ip2location.com/download`); requires an operator-supplied **download
-  token** (shared across all IP2Location/IP2Proxy editions). Conditional via
-  `If-Modified-Since` (confirmed to survive the endpoint's redirect to its backing object
-  storage). The response is a zip archive (license + README + the `.mmdb`); the updater
-  extracts the `.mmdb` entry before the atomic write. Below `download_memory_threshold`
-  (default 100 MiB), extraction reads the whole zip into memory (`archive/zip` needs random
-  access for the central directory, so this can't be a single `io.Reader` pipe like DB-IP's
-  plain gzip); at or above it — or when the download's size is unknown — extraction streams
-  to a temp file first, so a large edition like PX10 (~549MB uncompressed) can't spike memory.
-
-MaxMind credentials gate only MaxMind downloads; DB-IP updates regardless of credentials;
-IP2Location updates only when `ip2location_token` is set. Frequency and timeout are
-configurable (non-positive values are defaulted).
+Per-vendor update details: `.claude/rules/update.md` (loads when working in `internal/update`).
 
 ## Caddyfile
 
@@ -213,48 +194,25 @@ xcaddy build --with github.com/ubiuser/caddy-geo-ops=.
 ./caddy run --config ./Caddyfile
 ```
 
+Prefer the Makefile (`make help` lists targets); it covers both modules:
+
 ```sh
-golangci-lint run --fix && golangci-lint run   # lint + format (must be clean)
-(cd e2e && golangci-lint run --fix)            # e2e is a separate module — lint it too
-go test -race ./...                            # unit tests (root module)
+make check       # pre-push gate: lint + unit + e2e tests (both modules)
+make check-all   # check + govulncheck + gitleaks (slower; needs network)
+make fmt         # apply golangci-lint formatters; `make lint` must then be clean
+make test        # unit tests, race detector (root module); `make test-all` adds e2e
 ```
 
-### Test layout — two modules, deliberately
-
-- **Plugin module (root)** holds the code and all **unit tests**, with a lean `go.mod`
-  (only what the plugin imports). Logic packages (`internal/*`) and the Caddyfile parsers
-  (`app`, `matcher`) plus the handler (via a small `geoLookuper` interface seam) are tested
-  directly. DB-backed tests copy fixtures from the **MaxMind-DB git submodule** at the repo
-  root (`MaxMind-DB/test-data`); run `git submodule update --init` after cloning (or clone
-  with `--recursive`), else those tests `t.Skip`. The test IP `81.2.69.142` resolves to
-  London, GB. MaxMind-DB carries its own `go.mod`, so it stays out of this module's `./...`.
-- **Test loggers** use `zaptest.NewLogger(t)` (from `go.uber.org/zap/zaptest`), not
-  `zap.NewNop()` — log output is routed to the test's `t.Log` and shown only on failure (or
-  with `-v`), so a failing test surfaces the component's own logs instead of swallowing them.
-  Pass the `*testing.T` in scope; for parallel subtests the parent `t` stays valid until all
-  children finish.
-- **Test requests** are built with `httptest.NewRequestWithContext(t.Context(), …)`, not the
-  context-less `httptest.NewRequest`, so each request is tied to the test's lifecycle context
-  (auto-cancelled when the test ends) instead of `context.Background()`. Helpers that build
-  requests take the `*testing.T` to reach `t.Context()`.
-- **`e2e/` module** is a separate local module (own `go.mod` with replaces) that keeps the
-  heavy Caddy-server / `caddytest` dep tree out of the plugin's `go.mod` (library consumers
-  don't inherit it). It both builds a runnable Caddy (`cd e2e && go build .`, then
-  `./caddy run --config Caddyfile`) and hosts the `caddytest` end-to-end tests
-  (`cd e2e && go test ./...`). Gotchas:
-  - Fixtures in `e2e/testdata/`; config sets `db_path testdata` (cwd is the package dir).
-  - Pin `admin localhost:2999` in the test Caddyfile — the port `caddytest` polls; omitting
-    it makes Caddy move admin to `:2019` on load and the harness fails with "POSTed
-    configuration isn't active".
-  - `caddytest` ships its TLS certs inside the caddy module, so they're found automatically;
-    it binds real ports (`:9080`, admin `:2999`), so these tests don't run in parallel.
+Test layout (two modules, fixtures, `zaptest` loggers, e2e gotchas): `.claude/rules/testing.md`
+(loads when working on `*_test.go` or `e2e/`).
 
 ## Conventions
 
 - Lint/format with `golangci-lint` (config in `.golangci.yml`, `default: all`) — clean
   before committing. `//nolint` directives must name the linter and carry a reason
-  (`nolintlint` + gocritic `whyNoLint`); keep lines within `golines`' 120-col limit.
-- Logging: `zap` via `ctx.Logger()`; no `fmt.Print`. See **Logging** below for the principles.
+  (`nolintlint` + gocritic `whyNoLint`); remove a `//nolint` once the linter stops needing it
+  (`nolintlint` flags stale ones after a linter bump); keep lines within `golines`' 120-col limit.
+- Logging: `zap` via `ctx.Logger()`; no `fmt.Print`. See **Logging** below.
 - Errors: wrap with `fmt.Errorf("...: %w", err)`; sentinel errors for control flow
   (e.g. `ErrUnknownDatabase`, `errDBIPNotPublished`).
 - Assert implemented Caddy interfaces with `var _ Iface = (*T)(nil)` guards.
@@ -273,30 +231,8 @@ go test -race ./...                            # unit tests (root module)
 
 ### Logging
 
-`zap` via `ctx.Logger()` (stored in `Provision`); never `fmt.Print`. The existing log
-statements follow these principles — preserve them when adding code:
-
-- **No blind spots.** Control flow that silently does nothing must leave a debug trail. Any
-  early `return`/`continue` that skips work an operator might expect — no client IP, a matcher
-  condition not met, a database skipped (still fresh, or no MaxMind credentials), an
-  unrecognised file ignored — gets a `Debug` line saying *why*. Errors are never swallowed
-  without a log.
-- **Correct level.** `Error` = an operation failed with no recovery / the operator must act.
-  `Warn` = degraded but still serving, or auto-retried — a failed background update or
-  hot-reload keeps the previous database live, so it is `Warn`, not `Error`. `Info` = normal
-  state changes (database loaded/updated/removed, updater started). `Debug` = per-request and
-  per-decision detail. Expected lifecycle events (graceful watcher shutdown) are `Debug`, not
-  `Warn` — gate on intent (see `dirmonitor.logWatcherClosed`, which checks `quit`).
-- **Standard keys.** All structured fields go through `internal/logfields` constructors
-  (`logfields.Database`, `.File`, `.IP`, ...), which fix both the key and the zap field type
-  so a datum is always logged identically — giving operators a stable, documented key set to
-  filter on. Don't inline `zap.String("database", ...)`; add or extend a constructor instead.
-  (`zap.Error` is the one exception — it is zap's built-in `error` key.)
-- **Hot paths stay near-zero-cost.** On the per-request path (handler/matcher), guard
-  field-carrying debug logs with `if ce := logger.Check(zap.DebugLevel, msg); ce != nil {
-  ce.Write(fields...) }` so the fields aren't constructed when debug is off. Field-less debug
-  calls and cold paths (per-cycle, per-file-change, startup) do **not** need the guard — don't
-  add it there. `Error`/`Warn` are rare, so they stay unguarded.
+Principles (no blind spots, correct level, standard `logfields` keys, near-zero-cost hot paths):
+`.claude/rules/logging.md` (loads when working on Go files).
 
 ## Reference code
 
