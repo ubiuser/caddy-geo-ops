@@ -1,8 +1,9 @@
 # Contributing
 
 Thanks for contributing to **caddy-geo-ops**! This page covers the workflow. For the
-codebase's internal conventions — architecture, logging, privacy, lint rules, the test
-layout — see [CLAUDE.md](CLAUDE.md).
+codebase's internal conventions — architecture, privacy, lint rules — see
+[CLAUDE.md](CLAUDE.md); the logging principles, test layout and updater details are in
+[`.claude/rules/`](.claude/rules) (`logging.md`, `testing.md`, `update.md`).
 
 ## Getting started
 
@@ -22,14 +23,15 @@ Run the same checks CI gates on:
 
 ```sh
 make check        # lint + unit tests (-race) + e2e tests, across both modules
+make check-all    # check + govulncheck + gitleaks (the CI security workflow; needs network)
 ```
 
 Or individually: `make lint`, `make test`, `make e2e`, `make fmt`, `make tidy`.
 
 - **Lint is a hard gate.** `golangci-lint` must be clean (config: [`.golangci.yml`](.golangci.yml),
   `default: all`). Any `//nolint` directive must name the linter and carry a reason.
-- Follow the **logging** and **privacy / PII** principles documented in
-  [CLAUDE.md](CLAUDE.md) — e.g. no silent control flow, correct log levels, log fields via
+- Follow the **logging** ([`.claude/rules/logging.md`](.claude/rules/logging.md)) and
+  **privacy / PII** ([CLAUDE.md](CLAUDE.md)) principles — e.g. no silent control flow, correct log levels, log fields via
   `internal/logfields`, never log a client IP as free text.
 - Keep both modules' dependencies tidy (`make tidy`); update them with `make update-deps`.
 

@@ -7,7 +7,7 @@
 
 ## Checklist
 
-- [ ] `make check` passes (lint + unit + e2e, both modules)
+- [ ] `make check` passes (lint + unit + e2e, both modules); `make check-all` adds the security scans
 - [ ] Tests added/updated for behaviour changes
 - [ ] README / CLAUDE.md updated if user-facing behaviour or conventions changed
 - [ ] PR labelled for the release notes (`enhancement`/`feature`, `bug`/`fix`,

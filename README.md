@@ -17,13 +17,13 @@ GeoLite2**, **DB-IP**, and **IP2Location** `.mmdb` databases and gives you:
   placeholder (`{geo.<db>.<field>}`),
 - an **HTTP matcher** for routing/allow/deny by geo data,
 - automatic, scheduled **database updates** (MaxMind, DB-IP, and IP2Location) plus
-  **hot-reload** when a
-  database file changes on disk.
+  **hot-reload** when a database file changes on disk.
 
 All three share one set of in-memory databases, owned by a Caddy **app**.
 
 > Contributing? See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, and
-> [CLAUDE.md](CLAUDE.md) for architecture, design decisions, conventions, and the test layout.
+> [CLAUDE.md](CLAUDE.md) for architecture, design decisions, and conventions (the logging, test
+> layout, and updater details live in [`.claude/rules/`](.claude/rules)).
 
 ---
 
@@ -66,10 +66,10 @@ Caddy plugins are compiled into the Caddy binary with
 xcaddy build --with github.com/ubiuser/caddy-geo-ops
 
 # Or pin a specific version (recommended for reproducible builds):
-xcaddy build --with github.com/ubiuser/caddy-geo-ops@v1.0.0
+xcaddy build --with github.com/ubiuser/caddy-geo-ops@v0.2.0
 ```
 
-Versions are the project's git tags (e.g. `v1.0.0`), served by the Go module proxy — pin one
+Versions are the project's git tags (e.g. `v0.2.0`), served by the Go module proxy — pin one
 to keep builds reproducible and to control upgrades. `xcaddy` composes this plugin with any
 others you need in the same `build` command (`--with ...@version` per plugin).
 
@@ -97,6 +97,12 @@ Verify they're present:
 	geo_ops {
 		db_path /var/lib/geoip
 	}
+
+	# Lets the curl below pick its client IP from X-Forwarded-For (local clients only).
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For
+	}
 }
 
 :8080 {
@@ -114,6 +120,10 @@ curl -H "X-Forwarded-For: 89.105.110.225" localhost:8080
 # You appear to be in GB (Tower Hamlets)
 ```
 
+> The `servers` block is only for this local demo: without it Caddy ignores `X-Forwarded-For`
+> and geolocates the direct connection (here `127.0.0.1`, which isn't in any database). See
+> [Client IP behind a proxy](#client-ip-behind-a-proxy).
+>
 > **`order geo_ops first` is required.** The handler must run before any directive or
 > matcher that reads its placeholders. See [The handler](#the-handler).
 
@@ -749,7 +759,7 @@ example.com {
 		account_id       123456
 		license_key      {env.MAXMIND_LICENSE_KEY}
 		ip2location_token {env.IP2LOCATION_TOKEN}
-		download_memory_threshold {env.DOWNLOAD_MEMORY_THRESHOLD}
+		download_memory_threshold 104857600
 		update_frequency 24h
 	}
 }
@@ -836,6 +846,8 @@ alert on:
 | `ip` | the client IP being looked up |
 | `field`, `allowed`, `got`, `found` | matcher condition detail: which field, its allowed values, and the value found |
 | `frequency` | the updater's refresh interval |
+| `content_length` | size in bytes of a download |
+| `extraction_path` | zip extraction strategy used for a download (`memory` or `disk`) |
 | `maxmind_enabled` | whether MaxMind credentials are configured |
 | `action` | resolved file-change action (`update` or `delete`) |
 

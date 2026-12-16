@@ -28,10 +28,12 @@ remain anonymous).
 
 ## Scope
 
-This module exposes IP-geolocation data and reads MaxMind/DB-IP databases. Of particular
-interest:
+This module exposes IP-geolocation data, reads MaxMind / DB-IP / IP2Location databases, and
+(with `auto_update`) downloads them over the network. Of particular interest:
 
 - client-IP derivation and trust of forwarding headers (spoofing),
-- handling of untrusted database files,
+- handling of untrusted database files and downloaded archives (gzip/zip extraction, size and
+  memory behaviour),
+- handling of vendor credentials (MaxMind license key, IP2Location token),
 - leakage of personal data (IPs, geolocation) — see the **Privacy / personal data**
   section in the README.

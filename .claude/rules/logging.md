@@ -10,8 +10,9 @@ statements follow these principles — preserve them when adding code:
 
 - **No blind spots.** Control flow that silently does nothing must leave a debug trail. Any
   early `return`/`continue` that skips work an operator might expect — no client IP, a matcher
-  condition not met, a database skipped (still fresh, or no MaxMind credentials), an
-  unrecognised file ignored — gets a `Debug` line saying *why*. Errors are never swallowed
+  condition not met, a database skipped (still fresh, or no MaxMind credentials — one `Warn`
+  at updater start, then a `Debug` per skipped database), an unrecognised file ignored —
+  gets a `Debug` line saying *why*. Errors are never swallowed
   without a log.
 - **Correct level.** `Error` = an operation failed with no recovery / the operator must act.
   `Warn` = degraded but still serving, or auto-retried — a failed background update or
