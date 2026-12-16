@@ -6,7 +6,7 @@
 
 # Defines the configuration version.
 # The only possible value is "2".
-version: "2" # v2.14.0
+version: "2" # v2.14.0 (with changes in exhaustive config to pass on v2.16.0 linter)
 
 # Use SIMILAR comment tag to add info about similar linters.
 
@@ -344,28 +344,27 @@ linters:
       # Default: [ switch ]
       check:
         - switch
-        - map
+        - mapliteral
       # Presence of "default" case in switch statements satisfies exhaustiveness,
       # even if all enum members are not listed.
       # Default: false
       default-signifies-exhaustive: true
-      # Enum members matching the supplied regex do not have to be listed in
-      # switch statements to satisfy exhaustiveness.
-      # Default: ""
-      ignore-enum-members: "Example.+"
-      # Enum types matching the supplied regex do not have to be listed in
-      # switch statements to satisfy exhaustiveness.
-      # Default: ""
-      ignore-enum-types: "Example.+"
+      # Constant names matching any of the supplied regexes do not have to be listed in
+      # case expressions to satisfy exhaustiveness.
+      # Default: []
+      ignore-constants:
+        - "Example.+"
+      # Switch statements whose type name matches any of the supplied regexes are not checked.
+      # Default: []
+      ignore-types:
+        - "Example.+"
       # Consider enums only in package scopes, not in inner scopes.
       # Default: false
       package-scope-only: false
-      # Only run exhaustive check on switches with "//exhaustive:enforce" comment.
+      # Only run the exhaustive check on switches and map literals with an
+      # "//exhaustive:enforce" comment.
       # Default: false
-      explicit-exhaustive-switch: false
-      # Only run exhaustive check on map literals with "//exhaustive:enforce" comment.
-      # Default: false
-      explicit-exhaustive-map: false
+      explicit-exhaustive: false
       # Switch statement requires default case even if exhaustive.
       # Default: false
       default-case-required: false
