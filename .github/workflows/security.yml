@@ -19,14 +19,14 @@ concurrency:
 jobs:
   # Known-vulnerability scan of the dependency tree. govulncheck uses call-graph
   # analysis, so it only reports a CVE if the vulnerable symbol is reachable.
-  # Both modules are scanned; the root is what users compile into Caddy, e2e is
-  # the test harness (its findings are dev/CI hygiene).
+  # All modules are scanned; the root and l4 are what users compile into Caddy,
+  # e2e is the test harness (its findings are dev/CI hygiene).
   govulncheck:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        module: [".", "e2e"]
+        module: [".", "l4", "e2e"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

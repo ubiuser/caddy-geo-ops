@@ -13,10 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # e2e's go.mod replaces the root module with a local path. A dependabot PR that
-  # only bumps the root module's go.mod/go.sum (its own separate "/" gomod target)
-  # can leave e2e/go.sum stale relative to what that bumped root module now needs
-  # — e2e's own "/e2e" gomod target never touches it. Self-heal: tidy both modules
+  # l4's and e2e's go.mod replace the root module with a local path. A dependabot
+  # PR that only bumps the root module's go.mod/go.sum (its own separate "/" gomod
+  # target) can leave l4/go.sum and e2e/go.sum stale relative to what that bumped
+  # root module now needs — their own gomod targets never touch them. Self-heal: tidy all modules
   # and push a fix commit before test/lint run, so a Dependabot PR goes green
   # without a manual `go mod tidy` + push. Runs only for Dependabot PRs — the
   # actor this repo already trusts with write access (see dependabot-auto-merge.yml).
@@ -40,19 +40,23 @@ jobs:
       - name: go mod tidy (root)
         run: go mod tidy
 
+      - name: go mod tidy (l4)
+        working-directory: l4
+        run: go mod tidy
+
       - name: go mod tidy (e2e)
         working-directory: e2e
         run: go mod tidy
 
       - name: Commit and push if go.mod/go.sum changed
         run: |
-          if git diff --quiet -- go.mod go.sum e2e/go.mod e2e/go.sum; then
+          if git diff --quiet -- go.mod go.sum l4/go.mod l4/go.sum e2e/go.mod e2e/go.sum; then
             echo "go.mod/go.sum already tidy; nothing to push"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add go.mod go.sum e2e/go.mod e2e/go.sum
+          git add go.mod go.sum l4/go.mod l4/go.sum e2e/go.mod e2e/go.sum
           git commit -m "chore: go mod tidy"
           git push origin HEAD:"${{ github.head_ref }}"
 
@@ -97,6 +101,7 @@ jobs:
           check-latest: true
           cache-dependency-path: |
             go.sum
+            l4/go.sum
             e2e/go.sum
 
       # Formatting (gofumpt) and vetting (govet, enable-all) are owned by the
@@ -112,6 +117,14 @@ jobs:
         # `-coverprofile=coverage.out` is split, leaving Go a stray `.out` package
         # pattern ("FAIL .out [setup failed]"). Quoting is a no-op under bash.
         run: go test -race -covermode=atomic "-coverprofile=coverage.out" ./...
+
+      # The l4 module (caddy-l4 matcher) is separate (own go.mod), so the root
+      # ./... above does not descend into it. Its coverage is not uploaded: the
+      # shared logic it delegates to (internal/clientip, internal/conditions) is
+      # covered by the root run, and l4's own code is a thin adapter.
+      - name: Test l4 module (race)
+        working-directory: l4
+        run: go test -race ./...
 
       # The e2e module is separate (own go.mod); it boots a real Caddy via
       # caddytest and uses its own e2e/testdata fixtures. -race instruments the
@@ -145,10 +158,10 @@ jobs:
     strategy:
       fail-fast: false
       # Each Go module needs its own run: golangci-lint's ./... respects module
-      # boundaries, so the root invocation does not descend into e2e/. Both
+      # boundaries, so the root invocation does not descend into l4/ or e2e/. All
       # modules share the root .golangci.yml (golangci-lint walks up to find it).
       matrix:
-        module: [".", "e2e"]
+        module: [".", "l4", "e2e"]
     steps:
       # No submodule needed: golangci-lint only lints the target module, and the
       # MaxMind-DB submodule is a separate module it does not descend into.

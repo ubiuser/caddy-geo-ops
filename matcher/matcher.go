@@ -8,14 +8,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
-	"slices"
 
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
 	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
 	"github.com/ubiuser/caddy-geo-ops/app"
 	"github.com/ubiuser/caddy-geo-ops/internal/clientip"
-	"github.com/ubiuser/caddy-geo-ops/internal/logfields"
+	"github.com/ubiuser/caddy-geo-ops/internal/conditions"
 	"go.uber.org/zap"
 )
 
@@ -41,8 +40,6 @@ type (
 	}
 )
 
-const placeholderPrefix = "geo."
-
 var (
 	_ caddy.Module                      = (*Matcher)(nil)
 	_ caddy.Provisioner                 = (*Matcher)(nil)
@@ -50,8 +47,7 @@ var (
 	_ caddyfile.Unmarshaler             = (*Matcher)(nil)
 	_ caddyhttp.RequestMatcherWithError = (*Matcher)(nil)
 
-	errMatcherMinConditions = errors.New("geo_ops matcher requires at least one condition")
-	errWrongAppType         = errors.New("wrong app type")
+	errWrongAppType = errors.New("wrong app type")
 )
 
 func init() {
@@ -91,11 +87,7 @@ func (m *Matcher) Provision(ctx caddy.Context) error {
 
 // Validate ensures at least one condition is configured.
 func (m *Matcher) Validate() error {
-	if len(m.Conditions) == 0 {
-		return errMatcherMinConditions
-	}
-
-	return nil
+	return conditions.Validate(m.Conditions) //nolint:wrapcheck // sentinel from our own package, already descriptive
 }
 
 // MatchWithError reports whether the client IP's geo data satisfies every
@@ -110,28 +102,7 @@ func (m *Matcher) MatchWithError(r *http.Request) (bool, error) {
 		return false, nil
 	}
 
-	data := m.app.LookupAll(addr)
-
-	for field, allowed := range m.Conditions {
-		got, found := data[placeholderPrefix+field]
-		if !found || !slices.Contains(allowed, got) {
-			// found=false means the field wasn't in the lookup data at all (typo'd
-			// field, or that database edition isn't loaded), as opposed to a value
-			// that simply didn't match — distinct debugging stories.
-			if ce := m.logger.Check(zap.DebugLevel, "geo condition not satisfied"); ce != nil {
-				ce.Write(
-					logfields.GeoField(field),
-					logfields.Allowed(allowed),
-					logfields.Got(got),
-					logfields.Found(found),
-				)
-			}
-
-			return false, nil
-		}
-	}
-
-	return true, nil
+	return conditions.Match(m.logger, m.Conditions, m.app.LookupAll(addr)), nil
 }
 
 // UnmarshalCaddyfile parses the matcher block:
@@ -145,27 +116,5 @@ func (m *Matcher) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 		m.Conditions = make(map[string][]string)
 	}
 
-	for d.Next() {
-		// Inline form: geo_ops <field> <value...>
-		if args := d.RemainingArgs(); len(args) > 0 {
-			if len(args) < 2 {
-				return fmt.Errorf("geo_ops matcher requires at least two arguments: %w", d.ArgErr())
-			}
-
-			m.Conditions[args[0]] = append(m.Conditions[args[0]], args[1:]...)
-		}
-
-		for nesting := d.Nesting(); d.NextBlock(nesting); {
-			field := d.Val()
-
-			values := d.RemainingArgs()
-			if len(values) == 0 {
-				return fmt.Errorf("geo_ops matcher field %s requires at least one value: %w", field, d.ArgErr())
-			}
-
-			m.Conditions[field] = append(m.Conditions[field], values...)
-		}
-	}
-
-	return nil
+	return conditions.Parse(d, m.Conditions) //nolint:wrapcheck // Caddyfile errors already carry position info
 }

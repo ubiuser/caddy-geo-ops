@@ -16,10 +16,12 @@ GeoLite2**, **DB-IP**, and **IP2Location** `.mmdb` databases and gives you:
 - an **HTTP handler** that exposes every field of every loaded database as a request
   placeholder (`{geo.<db>.<field>}`),
 - an **HTTP matcher** for routing/allow/deny by geo data,
+- an optional **Layer 4 matcher** for [caddy-l4](https://github.com/mholt/caddy-l4), to route
+  raw TCP/UDP connections (TLS passthrough, SSH, ...) by the same geo data,
 - automatic, scheduled **database updates** (MaxMind, DB-IP, and IP2Location) plus
   **hot-reload** when a database file changes on disk.
 
-All three share one set of in-memory databases, owned by a Caddy **app**.
+All of them share one set of in-memory databases, owned by a Caddy **app**.
 
 > Contributing? See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, and
 > [CLAUDE.md](CLAUDE.md) for architecture, design decisions, and conventions (the logging, test
@@ -45,6 +47,7 @@ All three share one set of in-memory databases, owned by a Caddy **app**.
   - [Field reference by edition](#field-reference-by-edition)
 - [The handler](#the-handler)
 - [The matcher](#the-matcher)
+- [Layer 4 matcher (caddy-l4)](#layer-4-matcher-caddy-l4)
 - [Examples](#examples)
 - [CEL expression examples](#cel-expression-examples)
 - [A complete Caddyfile](#a-complete-caddyfile)
@@ -73,7 +76,8 @@ Versions are the project's git tags (e.g. `v0.2.0`), served by the Go module pro
 to keep builds reproducible and to control upgrades. `xcaddy` composes this plugin with any
 others you need in the same `build` command (`--with ...@version` per plugin).
 
-This produces a `caddy` binary that includes the `geo_ops` app, handler, and matcher.
+This produces a `caddy` binary that includes the `geo_ops` app, handler, and matcher. (For the
+optional caddy-l4 matcher, see [Layer 4 matcher](#layer-4-matcher-caddy-l4).)
 Verify they're present:
 
 ```sh
@@ -491,6 +495,86 @@ Inline form (single condition):
 ```
 
 At least one condition is required.
+
+---
+
+## Layer 4 matcher (caddy-l4)
+
+For [caddy-l4](https://github.com/mholt/caddy-l4) users, the optional
+`layer4.matchers.geo_ops` connection matcher routes raw TCP/UDP connections by geo data —
+before any HTTP is parsed, so it works for TLS passthrough, SSH, databases, and so on. It
+lives in a separate Go module, `github.com/ubiuser/caddy-geo-ops/l4`, so caddy-l4 and its
+dependencies stay out of the main plugin for everyone who doesn't need them.
+
+```sh
+xcaddy build \
+	--with github.com/mholt/caddy-l4 \
+	--with github.com/ubiuser/caddy-geo-ops \
+	--with github.com/ubiuser/caddy-geo-ops/l4
+
+./caddy list-modules | grep geo_ops
+# geo_ops
+# http.handlers.geo_ops
+# http.matchers.geo_ops
+# layer4.matchers.geo_ops
+```
+
+(The l4 module is versioned by its own tags, `l4/vX.Y.Z`; pin it with
+`--with github.com/ubiuser/caddy-geo-ops/l4@l4/vX.Y.Z`. Use the l4 and plugin releases made
+together — the l4 module tracks the plugin's internals.)
+
+It shares the `geo_ops` app (the same `db_path`, auto-update, and hot-reload) and has **exactly
+the same syntax and semantics** as [the HTTP matcher](#the-matcher): AND across fields, OR within
+a field's values, field names without the `geo.` prefix, at least one condition required.
+
+**Client IP.** At Layer 4 there are no HTTP headers, so `trusted_proxies` / `client_ip_headers`
+don't apply: the matcher uses the connection's remote address. Behind a load balancer, have it
+send a [PROXY protocol](https://www.haproxy.org/download/1.8/doc/proxy-protocol.txt) header and
+put caddy-l4's `proxy_protocol` handler **before** the matcher — in a `subroute`, since a route's
+own matchers run before its handlers. Restrict `allow` to your load balancer: a PROXY header from
+an untrusted peer is as spoofable as `X-Forwarded-For`. A connection without an IP remote address
+(e.g. a Unix socket) never matches.
+
+```caddyfile
+{
+	geo_ops {
+		db_path /var/lib/geoip
+	}
+
+	layer4 {
+		# Direct connections: the remote address is the client.
+		:22 {
+			@eu geo_ops geoip2-country.country.is_in_european_union true
+			route @eu {
+				proxy 10.0.0.5:22
+			}
+		}
+
+		# Behind a load balancer that sends PROXY protocol.
+		:443 {
+			route {
+				proxy_protocol {
+					allow 10.0.0.0/8 # your load balancer(s) only
+				}
+				subroute {
+					@northAmerica geo_ops {
+						geoip2-country.country.iso_code US CA MX
+					}
+					route @northAmerica {
+						proxy 10.0.1.1:443
+					}
+					route {
+						proxy 10.0.2.1:443
+					}
+				}
+			}
+		}
+	}
+}
+```
+
+There are no Layer 4 placeholders: caddy-l4 has no equivalent of the HTTP handler, so geo
+data is available to Layer 4 routing only through this matcher.
 
 ---
 

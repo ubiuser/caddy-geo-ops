@@ -59,6 +59,29 @@ updates:
       # a newer cel-go breaks caddy's celmatcher.go build. Only moves with caddy.
       - dependency-name: "github.com/google/cel-go"
 
+  # l4 Go module (caddy-l4 matcher; separate go.mod so caddy-l4 stays out of
+  # the root module). Its root-module require is replaced locally, so only its
+  # external deps (caddy-l4, caddy, ...) are bumped here.
+  - package-ecosystem: "gomod"
+    directory: "/l4"
+    open-pull-requests-limit: 1
+    groups:
+      all-updates:
+        patterns:
+          - "*"
+    schedule:
+      interval: "monthly"
+    # Conventional-Commit title so the PR-title check passes and the squash commit
+    # is conventional, e.g. "chore(deps): Bump ...".
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    ignore:
+      # Same as the root module: cel-go is caddy-pinned; only moves with caddy.
+      - dependency-name: "github.com/google/cel-go"
+      # The root module is sourced via replace; its require only moves at release.
+      - dependency-name: "github.com/ubiuser/caddy-geo-ops"
+
   # MaxMind-DB git submodule (test fixtures): bump to the latest tracked commit.
   - package-ecosystem: "gitsubmodule"
     directory: "/"
