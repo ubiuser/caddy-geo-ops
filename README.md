@@ -519,9 +519,9 @@ xcaddy build \
 # layer4.matchers.geo_ops
 ```
 
-(The l4 module is versioned by its own tags, `l4/vX.Y.Z`; pin it with
-`--with github.com/ubiuser/caddy-geo-ops/l4@l4/vX.Y.Z`. Use the l4 and plugin releases made
-together — the l4 module tracks the plugin's internals.)
+(The l4 module is released under its own tags, `l4/vX.Y.Z`, but you pin it with the plain
+version — Go adds the `l4/` prefix itself: `--with github.com/ubiuser/caddy-geo-ops/l4@vX.Y.Z`.
+Use the l4 and plugin releases made together — the l4 module tracks the plugin's internals.)
 
 It shares the `geo_ops` app (the same `db_path`, auto-update, and hot-reload) and has **exactly
 the same syntax and semantics** as [the HTTP matcher](#the-matcher): AND across fields, OR within
