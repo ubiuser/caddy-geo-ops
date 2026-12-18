@@ -50,8 +50,10 @@ dependency tree — which would take part in every plugin user's version selecti
 of the root `go.mod`. It imports the root's `internal/` packages (legal: Go's internal rule is
 by import path, and `l4` sits under the root's path), so it holds no logic of its own: client
 IP resolution, condition semantics and log keys all come from the root. The cost is
-lockstep releases — tag the root `vX.Y.Z` first, bump `l4/go.mod`'s root require to it,
-then tag `l4/vX.Y.Z`. Its `replace ../` serves local builds and CI only.
+lockstep releases — tag the root `vX.Y.Z` first, bump the root require to it in both
+`l4/go.mod` and `e2e/go.mod`, then tag `l4/vX.Y.Z`. (`e2e` requires `l4`, so a stale root
+require there fails every e2e job with `go: updates to go.mod needed`, even though both
+use `replace` directives.) The `replace ../` lines serve local builds and CI only.
 
 Registration IDs (keep stable): app `geo_ops`; handler `http.handlers.geo_ops` (Caddyfile
 directive `geo_ops`); matcher `http.matchers.geo_ops`; Layer 4 matcher

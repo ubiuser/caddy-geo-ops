@@ -9,8 +9,9 @@ name: Release
 #
 # The l4 module (caddy-l4 matcher) is tagged separately as l4/vX.Y.Z — the Go
 # module proxy's convention for a nested module. It imports the root module's
-# internal packages, so release them in lockstep: tag the root first, bump
-# l4/go.mod's root require to that tag, then tag l4.
+# internal packages, so release them in lockstep: tag the root first, bump the
+# root require in l4/go.mod and e2e/go.mod to that tag (e2e requires l4; a stale
+# root require there fails with "updates to go.mod needed"), then tag l4.
 on:
   push:
     tags: ['v*', 'l4/v*']
