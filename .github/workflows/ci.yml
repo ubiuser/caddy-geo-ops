@@ -187,15 +187,66 @@ jobs:
   # ("test-gate" / "lint-gate") instead of the brittle per-cell names like
   # "test (ubuntu-latest, 1.27)" that change whenever the matrix changes.
   # `if: always()` makes the gate run (and report) even when a needed job failed.
+  #
+  # test-gate additionally tolerates matrix cells that never started: when GitHub
+  # cannot hand a hosted runner to a job (e.g. macOS arm64 capacity shortages) it
+  # cancels the job after ~15 minutes with no runner and no steps. That says nothing
+  # about the code, so it must not block a merge. Anything that did start (a runner
+  # was assigned or a step ran) still has to succeed, and at least one cell must have
+  # passed, so a genuine test failure on any OS blocks as before.
   test-gate:
     if: always()
     needs: [test]
     runs-on: ubuntu-latest
+    permissions:
+      actions: read # list this run's jobs to tell "never started" from "failed"
     steps:
       - name: Require the test matrix to have passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.test.result }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          if [ "${{ needs.test.result }}" != "success" ]; then
-            echo "test matrix result: ${{ needs.test.result }}"
+          set -o pipefail
+
+          if [ "$RESULT" = "success" ]; then
+            exit 0
+          fi
+
+          # Only a failed or cancelled matrix can hold tolerable cells; anything else
+          # (e.g. skipped because tidy failed) is a real failure.
+          case "$RESULT" in
+            failure | cancelled) ;;
+            *)
+              echo "test matrix result: $RESULT"
+              exit 1
+              ;;
+          esac
+
+          # filter=latest: after "Re-run failed jobs" only the newest attempt counts.
+          cells=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("test (")) | {name, conclusion, runner_id, steps: (.steps | length)}' |
+            jq -s .)
+
+          # Never started: cancelled by GitHub, no runner assigned, no step executed.
+          defs='def never_started: .conclusion == "cancelled" and .runner_id == 0 and .steps == 0;'
+
+          tolerated=$(jq -r "$defs"' .[] | select(never_started) | .name' <<<"$cells")
+          blocking=$(jq -r "$defs"' .[] | select(.conclusion != "success") | select(never_started | not) | "\(.name): \(.conclusion)"' <<<"$cells")
+          passed=$(jq '[.[] | select(.conclusion == "success")] | length' <<<"$cells")
+
+          while IFS= read -r name; do
+            [ -n "$name" ] && echo "::warning title=Runner never started::$name never got a hosted runner; not counted against the gate"
+          done <<<"$tolerated"
+
+          if [ -n "$blocking" ]; then
+            echo "::error title=Test matrix failed::$blocking"
+            exit 1
+          fi
+
+          if [ "$passed" -eq 0 ]; then
+            echo "::error title=No test cell ran::every test cell was skipped or never started"
             exit 1
           fi
 
