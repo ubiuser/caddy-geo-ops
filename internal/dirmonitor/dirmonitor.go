@@ -21,6 +21,9 @@ type (
 		UpdateFn func(filename string) error
 		DeleteFn func(filename string) error
 		DBPath   string
+		// Debounce is how long a file must stay quiet before its change is
+		// reported. Zero (or negative) selects the default of 100ms.
+		Debounce time.Duration
 	}
 
 	// DirMonitor watches the database directory with fsnotify and, after a
@@ -63,6 +66,11 @@ func New(logger *zap.Logger, config Config) (*DirMonitor, error) {
 		return nil, fmt.Errorf("verify config: %w", err)
 	}
 
+	waitFor := config.Debounce
+	if waitFor <= 0 {
+		waitFor = defaultWaitFor
+	}
+
 	dm := &DirMonitor{
 		logger:   logger,
 		updateCh: make(chan string),
@@ -72,7 +80,7 @@ func New(logger *zap.Logger, config Config) (*DirMonitor, error) {
 		timers: timers{
 			mu:      sync.Mutex{},
 			m:       make(map[string]*time.Timer),
-			waitFor: defaultWaitFor,
+			waitFor: waitFor,
 		},
 		quit: make(chan struct{}),
 	}

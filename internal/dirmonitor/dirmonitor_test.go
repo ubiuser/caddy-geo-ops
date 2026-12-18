@@ -12,6 +12,11 @@ import (
 	"go.uber.org/zap/zaptest"
 )
 
+// testDebounce is far larger than the production default (100ms) so a loaded CI
+// runner that stalls the test or watcher goroutine for tens of milliseconds
+// cannot split one burst of writes into two debounced callbacks.
+const testDebounce = 300 * time.Millisecond
+
 // newTestMonitor starts a monitor on a fresh temp dir, returning the dir and
 // channels that receive the basenames passed to the update/delete callbacks.
 func newTestMonitor(t *testing.T) (_ string, updatesCh, deletesCh <-chan string) {
@@ -24,6 +29,7 @@ func newTestMonitor(t *testing.T) (_ string, updatesCh, deletesCh <-chan string)
 
 	dm, err := dirmonitor.New(zaptest.NewLogger(t), dirmonitor.Config{
 		DBPath:   dir,
+		Debounce: testDebounce,
 		UpdateFn: func(name string) error { updates <- filepath.Base(name); return nil },
 		DeleteFn: func(name string) error { deletes <- filepath.Base(name); return nil },
 	})
@@ -53,7 +59,7 @@ func TestDebouncedUpdate(t *testing.T) {
 	dir, updates, _ := newTestMonitor(t)
 
 	path := filepath.Join(dir, "geoip2-city.mmdb")
-	// Some quick writes should coalesce into a single update (100ms debounce).
+	// Some quick writes should coalesce into a single update (testDebounce window).
 	for range 3 {
 		require.NoError(t, os.WriteFile(path, []byte("data"), 0o644))
 		time.Sleep(10 * time.Millisecond)
@@ -64,7 +70,7 @@ func TestDebouncedUpdate(t *testing.T) {
 	assert.Equal(t, "geoip2-city.mmdb", got)
 
 	// The burst should have produced just one debounced callback.
-	_, extra := waitFor(t, updates, 300*time.Millisecond)
+	_, extra := waitFor(t, updates, 2*testDebounce)
 	assert.Falsef(t, extra, "expected a single debounced update, got more")
 }
 
@@ -75,7 +81,7 @@ func TestIgnoresNonMmdb(t *testing.T) {
 
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o644))
 
-	got, ok := waitFor(t, updates, 500*time.Millisecond)
+	got, ok := waitFor(t, updates, 2*testDebounce)
 	assert.Falsef(t, ok, "non-mmdb file should not trigger an update, got %q", got)
 }
 
@@ -118,7 +124,7 @@ func TestRemoveThenRecreateDoesNotDelete(t *testing.T) {
 	require.Truef(t, ok, "expected a coalesced update")
 	assert.Equal(t, "geoip2-city.mmdb", got)
 
-	_, gotDelete := waitFor(t, deletes, 300*time.Millisecond)
+	_, gotDelete := waitFor(t, deletes, 2*testDebounce)
 	assert.Falsef(t, gotDelete, "remove+create must not produce a delete")
 }
 
