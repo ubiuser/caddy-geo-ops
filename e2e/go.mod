@@ -13,7 +13,7 @@ require (
 	github.com/caddyserver/caddy/v2 v2.11.9
 	github.com/mholt/caddy-l4 v0.1.3
 	github.com/stretchr/testify v1.12.1
-	github.com/ubiuser/caddy-geo-ops v0.2.0
+	github.com/ubiuser/caddy-geo-ops v0.3.0
 	github.com/ubiuser/caddy-geo-ops/l4 v0.0.0
 )
 

@@ -8,15 +8,16 @@ go 1.27.5
 // This module imports the root module's internal/ packages (allowed: Go's
 // internal rule is by import path, and l4 lives under the root's path), so the
 // two are released in lockstep: tag the root first, then bump the root require
-// below to that tag and tag l4/vX.Y.Z. The replace only affects local builds
-// and CI; it is ignored when this module is consumed as a dependency.
+// below to that tag (and the one in e2e/go.mod, which requires this module) and
+// tag l4/vX.Y.Z. The replace only affects local builds and CI; it is ignored
+// when this module is consumed as a dependency.
 replace github.com/ubiuser/caddy-geo-ops => ../
 
 require (
 	github.com/caddyserver/caddy/v2 v2.11.9
 	github.com/mholt/caddy-l4 v0.1.3
 	github.com/stretchr/testify v1.12.1
-	github.com/ubiuser/caddy-geo-ops v0.2.0
+	github.com/ubiuser/caddy-geo-ops v0.3.0
 	go.uber.org/zap v1.28.0
 )
 
