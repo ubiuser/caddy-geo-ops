@@ -69,10 +69,10 @@ Caddy plugins are compiled into the Caddy binary with
 xcaddy build --with github.com/ubiuser/caddy-geo-ops
 
 # Or pin a specific version (recommended for reproducible builds):
-xcaddy build --with github.com/ubiuser/caddy-geo-ops@v0.2.0
+xcaddy build --with github.com/ubiuser/caddy-geo-ops@v0.3.0
 ```
 
-Versions are the project's git tags (e.g. `v0.2.0`), served by the Go module proxy — pin one
+Versions are the project's git tags (e.g. `v0.3.0`), served by the Go module proxy — pin one
 to keep builds reproducible and to control upgrades. `xcaddy` composes this plugin with any
 others you need in the same `build` command (`--with ...@version` per plugin).
 
