@@ -1,8 +1,9 @@
 # caddy-geo-ops — common developer tasks.
 #
-# This repo has two Go modules — the plugin (root) and ./e2e — plus the
-# MaxMind-DB git submodule, which provides the test fixtures the ops package
-# reads. Targets that touch tests ensure the submodule is initialised first.
+# This repo has three Go modules — the plugin (root), ./l4 (the optional
+# caddy-l4 matcher, kept separate so caddy-l4 stays out of the root go.mod), and
+# ./e2e — plus the MaxMind-DB git submodule, which provides the test fixtures the
+# ops package reads. Targets that touch tests ensure the submodule is initialised first.
 #
 # Requires a POSIX shell (Git Bash / WSL on Windows), Go, golangci-lint, and —
 # for the `caddy` target — xcaddy. The `secrets`/`security` targets also need
@@ -38,19 +39,25 @@ submodule-update: ## Bump the MaxMind-DB submodule to the latest upstream commit
 # ---- build ----
 
 .PHONY: build
-build: ## Build both modules
+build: ## Build all modules
 	$(GO) build ./...
+	cd l4 && $(GO) build ./...
 	cd e2e && $(GO) build ./...
 
 .PHONY: caddy
 caddy: ## Build a Caddy binary with the geo_ops plugin via xcaddy
 	$(XCADDY) build --with $(MODULE)=.
 
+.PHONY: caddy-l4
+caddy-l4: ## Build a Caddy binary with geo_ops, caddy-l4 and the Layer 4 matcher via xcaddy
+	$(XCADDY) build --with $(MODULE)=. --with $(MODULE)/l4=./l4 --with github.com/mholt/caddy-l4
+
 # ---- test ----
 
 .PHONY: test
-test: submodule ## Run unit tests (root module) with the race detector
+test: submodule ## Run unit tests (root + l4 modules) with the race detector
 	$(GO) test -race ./...
+	cd l4 && $(GO) test -race ./...
 
 .PHONY: e2e
 e2e: ## Run the end-to-end tests (e2e module) with the race detector
@@ -72,29 +79,33 @@ cover-html: cover ## Write an annotated HTML coverage report to coverage.html
 # ---- lint / format ----
 
 .PHONY: lint
-lint: ## Run golangci-lint on both modules
+lint: ## Run golangci-lint on all modules
 	$(GOLANGCI_LINT) run ./...
+	cd l4 && $(GOLANGCI_LINT) run ./...
 	cd e2e && $(GOLANGCI_LINT) run ./...
 
 .PHONY: fmt
-fmt: ## Apply golangci-lint formatters (gci, gofumpt, golines, ...) to both modules
+fmt: ## Apply golangci-lint formatters (gci, gofumpt, golines, ...) to all modules
 	$(GOLANGCI_LINT) fmt ./...
+	cd l4 && $(GOLANGCI_LINT) fmt ./...
 	cd e2e && $(GOLANGCI_LINT) fmt ./...
 
 # ---- dependencies ----
 
 .PHONY: tidy
-tidy: ## Run `go mod tidy` for both modules
+tidy: ## Run `go mod tidy` for all modules
 	$(GO) mod tidy
+	cd l4 && $(GO) mod tidy
 	cd e2e && $(GO) mod tidy
 
 .PHONY: update-deps
-update-deps: ## Update Go deps (both modules) + the MaxMind-DB submodule, tidy, then verify the build
+update-deps: ## Update Go deps (all modules) + the MaxMind-DB submodule, tidy, then verify the build
 	$(GO) get -u ./...
+	cd l4 && $(GO) get -u ./...
 	cd e2e && $(GO) get -u ./...
 	$(MAKE) tidy
 	$(MAKE) submodule-update
-	# Verify both modules still compile: `go get -u` can bump a transitive dep
+	# Verify all modules still compile: `go get -u` can bump a transitive dep
 	# (e.g. cel-go) past what the pinned Caddy tolerates, breaking the build.
 	$(MAKE) build
 
@@ -105,8 +116,9 @@ update-deps: ## Update Go deps (both modules) + the MaxMind-DB submodule, tidy, 
 # GitHub-side only and have no local equivalent.
 
 .PHONY: vuln
-vuln: ## Scan both modules for known vulnerabilities (govulncheck, reachability-based)
+vuln: ## Scan all modules for known vulnerabilities (govulncheck, reachability-based)
 	$(GOVULNCHECK) ./...
+	cd l4 && $(GOVULNCHECK) ./...
 	cd e2e && $(GOVULNCHECK) ./...
 
 .PHONY: secrets
@@ -122,7 +134,7 @@ security: vuln secrets ## Run all local security checks (govulncheck + gitleaks)
 # ---- aggregate ----
 
 .PHONY: check
-check: lint test-all ## Fast pre-push gate: lint + all tests (both modules)
+check: lint test-all ## Fast pre-push gate: lint + all tests (all modules)
 
 .PHONY: check-all
 check-all: check security ## Everything check runs, plus the security scans (slower; needs network)

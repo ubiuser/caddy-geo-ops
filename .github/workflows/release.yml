@@ -6,9 +6,14 @@ name: Release
 # binary by the user via `xcaddy` at the tagged version (see the README). The
 # tag itself — fetchable from the Go module proxy — is the release; the notes
 # are a human-readable changelog for it.
+#
+# The l4 module (caddy-l4 matcher) is tagged separately as l4/vX.Y.Z — the Go
+# module proxy's convention for a nested module. It imports the root module's
+# internal packages, so release them in lockstep: tag the root first, bump
+# l4/go.mod's root require to that tag, then tag l4.
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', 'l4/v*']
 
 # Least privilege (Scorecard Token-Permissions): default read-only at the top
 # level; the release job opts into the write it needs.

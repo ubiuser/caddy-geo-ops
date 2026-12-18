@@ -13,16 +13,17 @@ git clone --recursive https://github.com/ubiuser/caddy-geo-ops
 make submodule
 ```
 
-The repo has **two Go modules** — the plugin (root) and `e2e/` — plus the **MaxMind-DB git
-submodule** that provides the test fixtures the `internal/ops` tests read. The `Makefile`
-drives both modules; run `make` with no arguments to list targets.
+The repo has **three Go modules** — the plugin (root), `l4/` (the optional caddy-l4 matcher,
+kept separate so caddy-l4 stays out of the plugin's `go.mod`), and `e2e/` — plus the
+**MaxMind-DB git submodule** that provides the test fixtures the `internal/ops` tests read. The
+`Makefile` drives all three; run `make` with no arguments to list targets.
 
 ## Before you push
 
 Run the same checks CI gates on:
 
 ```sh
-make check        # lint + unit tests (-race) + e2e tests, across both modules
+make check        # lint + unit tests (-race) + e2e tests, across all modules
 make check-all    # check + govulncheck + gitleaks (the CI security workflow; needs network)
 ```
 

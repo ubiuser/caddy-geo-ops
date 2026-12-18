@@ -15,6 +15,8 @@ dependencies:
       - any-glob-to-any-file:
           - "go.mod"
           - "go.sum"
+          - "l4/go.mod"
+          - "l4/go.sum"
           - "e2e/go.mod"
           - "e2e/go.sum"
           - ".github/dependabot.yml"

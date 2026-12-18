@@ -6,7 +6,8 @@ placeholders, handler/matcher and CEL examples), see [README.md](README.md).
 ## Goal
 
 A Caddy plugin for geo-location: an `http.handler` and an `http.matcher`, plus value
-placeholders, backed by a shared Caddy **app** that owns the geo-IP databases.
+placeholders, backed by a shared Caddy **app** that owns the geo-IP databases. An optional
+`l4/` module adds a [caddy-l4](https://github.com/mholt/caddy-l4) connection matcher.
 
 Module path: `github.com/ubiuser/caddy-geo-ops` (Go 1.27).
 
@@ -19,11 +20,11 @@ Module path: `github.com/ubiuser/caddy-geo-ops` (Go 1.27).
 - Derive the client IP honoring configurable forwarding headers (`X-Forwarded-For`,
   `X-Real-IP`, …).
 - Expose all available database fields as placeholders usable in the Caddyfile.
-- Share database providers between the handler and matcher via a Caddy app.
+- Share database providers between the handler and matchers via a Caddy app.
 
 ## Architecture
 
-A single shared app owns all database state; the handler and matcher are thin consumers
+A single shared app owns all database state; the handler and matchers are thin consumers
 that fetch it via `ctx.App(...)`.
 
 ```
@@ -37,11 +38,24 @@ app/        geo_ops                 Caddy app — owns Ops; lifecycle Provision/
 handler/    http.handlers.geo_ops   middleware that sets {geo.*} placeholders on the request
   └─ internal/clientip              client IP from Caddy core's resolved value
 matcher/    http.matchers.geo_ops   request matcher over geo fields
-  └─ internal/clientip              client IP from Caddy core's resolved value
+  ├─ internal/clientip              client IP from Caddy core's resolved value
+  └─ internal/conditions            matcher syntax + AND/OR evaluation, shared by both matchers
+l4/         layer4.matchers.geo_ops caddy-l4 connection matcher — SEPARATE Go module
+  ├─ internal/clientip              client IP from the connection's remote address
+  └─ internal/conditions            (same package as the HTTP matcher: they cannot drift)
 ```
 
+**The `l4/` module.** A nested module (`github.com/ubiuser/caddy-geo-ops/l4`) so caddy-l4's
+dependency tree — which would take part in every plugin user's version selection — stays out
+of the root `go.mod`. It imports the root's `internal/` packages (legal: Go's internal rule is
+by import path, and `l4` sits under the root's path), so it holds no logic of its own: client
+IP resolution, condition semantics and log keys all come from the root. The cost is
+lockstep releases — tag the root `vX.Y.Z` first, bump `l4/go.mod`'s root require to it,
+then tag `l4/vX.Y.Z`. Its `replace ../` serves local builds and CI only.
+
 Registration IDs (keep stable): app `geo_ops`; handler `http.handlers.geo_ops` (Caddyfile
-directive `geo_ops`); matcher `http.matchers.geo_ops`.
+directive `geo_ops`); matcher `http.matchers.geo_ops`; Layer 4 matcher
+`layer4.matchers.geo_ops`.
 
 **Reload trigger.** `internal/dirmonitor` watches the db folder with fsnotify (not polling)
 and debounces event bursts, then signals `Ops`. It decides update vs. delete from the
@@ -91,6 +105,13 @@ what the maintained matcher modules (`caddy-maxmind-geolocation`, `ipfilter-cadd
 value is a canonical bare IP, or `""`/`"@"` (Unix socket) — `internal/clientip` declines those
 (no geo lookup). Never read `r.RemoteAddr` or trust `X-Forwarded-For` directly — spoofable
 behind a proxy.
+
+At Layer 4 there are no headers: `clientip.FromNetAddr(cx.RemoteAddr())` takes the
+connection's remote address, which reflects caddy-l4's `proxy_protocol` handler when the
+operator puts it in front of the matcher (that handler's `allow` list is the L4 equivalent of
+`trusted_proxies`). Both paths share one normalisation — IPv4-mapped IPv6 unmapped, zone
+stripped — so an IP yields the same lookup at either layer; keep any new client-IP logic in
+`internal/clientip`.
 
 ## mmdb reader library
 
