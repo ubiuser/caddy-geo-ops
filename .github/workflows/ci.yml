@@ -214,10 +214,11 @@ jobs:
             exit 0
           fi
 
-          # Only a failed or cancelled matrix can hold tolerable cells; anything else
-          # (e.g. skipped because tidy failed) is a real failure.
+          # Only a failed, cancelled or abandoned matrix can hold tolerable cells
+          # ("abandoned" is what GitHub reports when a cell was never picked up by a
+          # runner); anything else (e.g. skipped because tidy failed) is a real failure.
           case "$RESULT" in
-            failure | cancelled) ;;
+            failure | cancelled | abandoned) ;;
             *)
               echo "test matrix result: $RESULT"
               exit 1
