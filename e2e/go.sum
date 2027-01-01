@@ -265,8 +265,8 @@ github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
 github.com/nationallibraryofnorway/whatwg-url v0.9.1 h1:kGyhz2uSi70VS1JxgSZwZjpmrV8bM5PercNlxhMlls8=
 github.com/nationallibraryofnorway/whatwg-url v0.9.1/go.mod h1:3KSm5/kiby6KExnnCXZ1Vmdwc+pLZokAdtJavchDKwg=
-github.com/oschwald/maxminddb-golang/v2 v2.10.0 h1:Z7Cq8Dl9iiyQ9sBxzztBJhOqzq6lQMvomp4T5qYLP2s=
-github.com/oschwald/maxminddb-golang/v2 v2.10.0/go.mod h1:balJ80y0pK5I+gxCB0nuuLm0j3/HQFkS/Q6lqX0R76g=
+github.com/oschwald/maxminddb-golang/v2 v2.10.1 h1:IOrXOceQ5fUWbqqCWz1gV7D/MYLL07njiqOQxwUyBtU=
+github.com/oschwald/maxminddb-golang/v2 v2.10.1/go.mod h1:Pa8lHweGM332JQzr4K6OXe9oYKtW0/3SofTjN5EPi/I=
 github.com/pandatix/go-abnf v0.5.5 h1:EXex5KkRQx4Dm6GnpAcQnIMBs9KiK0uf8p/wq+4t9PM=
 github.com/pandatix/go-abnf v0.5.5/go.mod h1:AE0KD3/VNoCjGzc1gqetRKshbI4SYErXQ/8kPenR5mc=
 github.com/pbnjay/memory v0.0.0-20210728143218-7b4eea64cf58 h1:onHthvaw9LFnH4t2DcNVpwGmV9E1BkGknEliJkfwQj0=

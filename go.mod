@@ -6,7 +6,7 @@ require (
 	github.com/caddyserver/caddy/v2 v2.11.9
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/maxmind/geoipupdate/v7 v7.1.1
-	github.com/oschwald/maxminddb-golang/v2 v2.10.0
+	github.com/oschwald/maxminddb-golang/v2 v2.10.1
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/zap v1.28.0
 )
